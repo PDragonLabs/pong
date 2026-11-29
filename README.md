@@ -34,7 +34,7 @@ Or open `index.html` locally in any modern browser.
 - GitHub Pages for hosting
 
 ## Local Development
-
+# Just open index.html — no server needed
 ```bash
 # Clone the repo
 git clone https://github.com/PDragonLabs/pong.git
