@@ -1,4 +1,3 @@
-
 # 3D Pong
 
 A neon-lit, Three.js-powered 3D take on the classic Pong game. Play against a simple AI in your browser.
@@ -34,11 +33,11 @@ Or open `index.html` locally in any modern browser.
 - GitHub Pages for hosting
 
 ## Local Development
-# Just open index.html — no server needed
+
 ```bash
 # Clone the repo
 git clone https://github.com/PDragonLabs/pong.git
 cd pong
 
 # Open in browser
-# Just open index.html — no server needed 
+# Just open index.html — no server needed
