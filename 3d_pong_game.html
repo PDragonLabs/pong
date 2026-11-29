@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Pong</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 90vw;
+            height: 90vh;
+            max-width: 1200px;
+            max-height: 800px;
+            border-radius: 1rem;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.5);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #scoreboard {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 2.5rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+        }
+        #start-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2rem;
+            text-align: center;
+            cursor: pointer;
+            padding: 20px;
+            background-color: rgba(0,0,0,0.5);
+            border-radius: 10px;
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="scoreboard">0 - 0</div>
+        <div id="start-message">Click to Start</div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- SCENE SETUP ---
+        let scene, camera, renderer;
+        let gameContainer = document.getElementById('game-container');
+        let gameRunning = false;
+
+        // --- GAME ELEMENTS ---
+        let playerPaddle, aiPaddle, ball;
+        let topWall, bottomWall;
+
+        // --- GAME STATE ---
+        let ballVelocity = new THREE.Vector3(0, 0, 0);
+        const ballSpeed = 15;
+        let playerScore = 0;
+        let aiScore = 0;
+        let scoreboard = document.getElementById('scoreboard');
+        let startMessage = document.getElementById('start-message');
+
+        // --- CONSTANTS ---
+        const PADDLE_WIDTH = 0.5, PADDLE_HEIGHT = 4, PADDLE_DEPTH = 0.5;
+        const BALL_RADIUS = 0.3;
+        const FIELD_WIDTH = 30, FIELD_HEIGHT = 20;
+
+        function init() {
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a0a);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(75, gameContainer.clientWidth / gameContainer.clientHeight, 0.1, 1000);
+            camera.position.z = 15;
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(gameContainer.clientWidth, gameContainer.clientHeight);
+            renderer.shadowMap.enabled = true;
+            gameContainer.appendChild(renderer.domElement);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
+            scene.add(ambientLight);
+
+            const pointLight = new THREE.PointLight(0x00ffff, 1.2, 100);
+            pointLight.position.set(0, 0, 10);
+            pointLight.castShadow = true;
+            scene.add(pointLight);
+
+            // --- CREATE GAME OBJECTS ---
+
+            // Paddles
+            const paddleGeometry = new THREE.BoxGeometry(PADDLE_WIDTH, PADDLE_HEIGHT, PADDLE_DEPTH);
+            const playerMaterial = new THREE.MeshStandardMaterial({ color: 0x00ff00, metalness: 0.5, roughness: 0.2 });
+            const aiMaterial = new THREE.MeshStandardMaterial({ color: 0xff0000, metalness: 0.5, roughness: 0.2 });
+
+            playerPaddle = new THREE.Mesh(paddleGeometry, playerMaterial);
+            playerPaddle.position.x = -FIELD_WIDTH / 2 + 1;
+            playerPaddle.castShadow = true;
+            playerPaddle.receiveShadow = true;
+            scene.add(playerPaddle);
+
+            aiPaddle = new THREE.Mesh(paddleGeometry, aiMaterial);
+            aiPaddle.position.x = FIELD_WIDTH / 2 - 1;
+            aiPaddle.castShadow = true;
+            aiPaddle.receiveShadow = true;
+            scene.add(aiPaddle);
+
+            // Ball
+            const ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 32, 32);
+            const ballMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.8, roughness: 0.1 });
+            ball = new THREE.Mesh(ballGeometry, ballMaterial);
+            ball.castShadow = true;
+            scene.add(ball);
+
+            // Walls
+            const wallGeometry = new THREE.BoxGeometry(FIELD_WIDTH, 0.2, PADDLE_DEPTH);
+            const wallMaterial = new THREE.MeshStandardMaterial({ color: 0x00ffff, metalness: 0.7, roughness: 0.3 });
+            
+            topWall = new THREE.Mesh(wallGeometry, wallMaterial);
+            topWall.position.y = FIELD_HEIGHT / 2;
+            topWall.receiveShadow = true;
+            scene.add(topWall);
+
+            bottomWall = new THREE.Mesh(wallGeometry, wallMaterial);
+            bottomWall.position.y = -FIELD_HEIGHT / 2;
+            bottomWall.receiveShadow = true;
+            scene.add(bottomWall);
+
+            // Event Listeners
+            document.addEventListener('mousemove', onDocumentMouseMove, false);
+            window.addEventListener('resize', onWindowResize, false);
+            startMessage.addEventListener('click', startGame, false);
+        }
+
+        function startGame() {
+            if (gameRunning) return;
+            gameRunning = true;
+            startMessage.style.display = 'none';
+            resetBall();
+        }
+
+        function resetBall() {
+            ball.position.set(0, 0, 0);
+            // Randomize initial direction
+            let directionX = Math.random() > 0.5 ? 1 : -1;
+            let directionY = (Math.random() - 0.5) * 2; // range from -1 to 1
+            ballVelocity = new THREE.Vector3(directionX, directionY, 0).normalize().multiplyScalar(ballSpeed);
+        }
+
+        function updateScore() {
+            scoreboard.textContent = `${playerScore} - ${aiScore}`;
+        }
+
+        function onWindowResize() {
+            camera.aspect = gameContainer.clientWidth / gameContainer.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(gameContainer.clientWidth, gameContainer.clientHeight);
+        }
+
+        function onDocumentMouseMove(event) {
+            // Convert mouse position to normalized device coordinates (-1 to +1)
+            const rect = gameContainer.getBoundingClientRect();
+            const y = -((event.clientY - rect.top) / gameContainer.clientHeight) * 2 + 1;
+
+            // Map normalized y to game field height
+            const paddleY = y * (FIELD_HEIGHT / 2);
+            
+            // Clamp paddle position to stay within walls
+            const paddleLimit = FIELD_HEIGHT / 2 - PADDLE_HEIGHT / 2;
+            playerPaddle.position.y = THREE.MathUtils.clamp(paddleY, -paddleLimit, paddleLimit);
+        }
+
+        function updateAI() {
+            const paddleLimit = FIELD_HEIGHT / 2 - PADDLE_HEIGHT / 2;
+            const targetY = ball.position.y;
+            
+            // Add a slight delay/error to AI movement to make it beatable
+            const lerpFactor = 0.08; 
+            let newY = THREE.MathUtils.lerp(aiPaddle.position.y, targetY, lerpFactor);
+            
+            aiPaddle.position.y = THREE.MathUtils.clamp(newY, -paddleLimit, paddleLimit);
+        }
+
+        function checkCollisions() {
+            const paddleHalfHeight = PADDLE_HEIGHT / 2;
+            const wallLimit = FIELD_HEIGHT / 2 - BALL_RADIUS;
+
+            // Ball and Wall collision
+            if (ball.position.y >= wallLimit || ball.position.y <= -wallLimit) {
+                ballVelocity.y *= -1;
+                 // Add a small push to prevent getting stuck
+                ball.position.y = THREE.MathUtils.clamp(ball.position.y, -wallLimit, wallLimit);
+            }
+
+            // Ball and Paddle collision
+            const ballBox = new THREE.Box3().setFromObject(ball);
+            const playerBox = new THREE.Box3().setFromObject(playerPaddle);
+            const aiBox = new THREE.Box3().setFromObject(aiPaddle);
+
+            if (ballBox.intersectsBox(playerBox) && ballVelocity.x < 0) {
+                ballVelocity.x *= -1;
+                // Change angle based on where it hits the paddle
+                let offset = (ball.position.y - playerPaddle.position.y) / paddleHalfHeight;
+                ballVelocity.y += offset * 2;
+                ballVelocity.normalize().multiplyScalar(ballSpeed);
+            }
+
+            if (ballBox.intersectsBox(aiBox) && ballVelocity.x > 0) {
+                ballVelocity.x *= -1;
+                let offset = (ball.position.y - aiPaddle.position.y) / paddleHalfHeight;
+                ballVelocity.y += offset * 2;
+                ballVelocity.normalize().multiplyScalar(ballSpeed);
+            }
+
+            // Scoring
+            if (ball.position.x > FIELD_WIDTH / 2) {
+                playerScore++;
+                updateScore();
+                resetBall();
+            } else if (ball.position.x < -FIELD_WIDTH / 2) {
+                aiScore++;
+                updateScore();
+                resetBall();
+            }
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            if (gameRunning) {
+                // Convert time from ms to seconds
+                const deltaTime = 0.016; // Assuming 60fps
+
+                // Update ball position
+                ball.position.x += ballVelocity.x * deltaTime;
+                ball.position.y += ballVelocity.y * deltaTime;
+
+                // Update AI
+                updateAI();
+
+                // Check for collisions
+                checkCollisions();
+            }
+
+            // Render the scene
+            renderer.render(scene, camera);
+        }
+
+        // --- START ---
+        init();
+        animate();
+    </script>
+</body>
+</html>
