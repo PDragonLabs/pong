@@ -41,3 +41,13 @@ cd pong
 
 # Open in browser
 # Just open index.html — no server needed
+
+```
+
+## Credits
+
+Created by [PDragonLabs](https://github.com/PDragonLabs)
+
+---
+
+Enjoy the game! 🏓
